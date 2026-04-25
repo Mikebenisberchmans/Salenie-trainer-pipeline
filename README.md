@@ -2,11 +2,14 @@
 
 > Fine-tuned **Microsoft Phi-4-mini-instruct** (3.8B) for automated extraction of structured sales intelligence from raw call transcripts.
 
+[![Model on Hugging Face](https://img.shields.io/badge/🤗%20Hugging%20Face-Mike--Benis%2FSalenie--Phi4--v1-blue)](https://huggingface.co/Mike-Benis/Salenie-Phi4-v1)
+
 ---
 
 ## Table of Contents
 
 - [Overview](#overview)
+- [Model on Hugging Face](#model-on-hugging-face)
 - [Model Architecture](#model-architecture)
 - [Output Schema](#output-schema)
 - [Requirements & Environment Setup](#requirements--environment-setup)
@@ -23,11 +26,27 @@ Salenie takes an unstructured sales call transcript and returns a richly structu
 
 | Property | Detail |
 |---|---|
+| **HF Model** | [`Mike-Benis/Salenie-Phi4-v1`](https://huggingface.co/Mike-Benis/Salenie-Phi4-v1) |
 | **Base Model** | `microsoft/Phi-4-mini-instruct` (3.8B params) |
 | **Fine-tuning Method** | LoRA (PEFT) + 4-bit NF4 quantization |
 | **Training Examples** | 300 labeled sales call transcripts |
 | **Task** | Multi-field structured extraction (JSON output) |
 | **Target Hardware** | 15 GB VRAM GPU (e.g., T4, A10G, RTX 3090) |
+
+---
+
+## Model on Hugging Face
+
+The production-merged model is publicly available on the Hugging Face Hub:
+
+**[`Mike-Benis/Salenie-Phi4-v1`](https://huggingface.co/Mike-Benis/Salenie-Phi4-v1)**
+
+You can load it directly without cloning this repository — see the [Quickstart](#quickstart-inference) section below.
+
+```bash
+# Optional: pre-download to local cache
+huggingface-cli download Mike-Benis/Salenie-Phi4-v1
+```
 
 ---
 
@@ -148,17 +167,43 @@ torch
 
 ## Quickstart: Inference
 
-### Load Adapter (Memory-Efficient)
+### Load from Hugging Face Hub (Recommended)
 
-Use this when you have the LoRA adapter saved separately from the base model. This is the lightest approach and recommended for development.
+The merged production model is hosted at [`Mike-Benis/Salenie-Phi4-v1`](https://huggingface.co/Mike-Benis/Salenie-Phi4-v1). Load it directly — no local clone required.
 
 ```python
 import torch
 from transformers import AutoTokenizer, AutoModelForCausalLM, BitsAndBytesConfig
-from peft import PeftModel
 
-ADAPTER_PATH = "./phi-sales-adapter"   # path to saved LoRA adapter
+HF_MODEL = "Mike-Benis/Salenie-Phi4-v1"
+
+bnb_config = BitsAndBytesConfig(
+    load_in_4bit=True,
+    bnb_4bit_quant_type="nf4",
+    bnb_4bit_compute_dtype=torch.float16,
+    bnb_4bit_use_double_quant=True,
+)
+
+tokenizer = AutoTokenizer.from_pretrained(HF_MODEL)
+model = AutoModelForCausalLM.from_pretrained(
+    HF_MODEL,
+    quantization_config=bnb_config,
+    device_map="auto",
+)
+model.eval()
+```
+
+### Load from Local Path (Offline / Self-Hosted)
+
+If you have downloaded the model locally or trained your own adapter:
+
+```python
+from transformers import AutoTokenizer, AutoModelForCausalLM, BitsAndBytesConfig
+from peft import PeftModel
+import torch
+
 BASE_MODEL   = "microsoft/Phi-4-mini-instruct"
+ADAPTER_PATH = "./phi-sales-adapter"   # local LoRA adapter path
 
 bnb_config = BitsAndBytesConfig(
     load_in_4bit=True,
@@ -174,32 +219,6 @@ base_model = AutoModelForCausalLM.from_pretrained(
     device_map="auto",
 )
 model = PeftModel.from_pretrained(base_model, ADAPTER_PATH)
-model.eval()
-```
-
-### Load Merged Model (Production)
-
-If you have already merged the adapter into the base weights (see [Training Details](#training-details)), load it directly — no PEFT dependency needed at inference time.
-
-```python
-from transformers import AutoTokenizer, AutoModelForCausalLM, BitsAndBytesConfig
-import torch
-
-MERGED_PATH = "./phi-sales-production"
-
-bnb_config = BitsAndBytesConfig(
-    load_in_4bit=True,
-    bnb_4bit_quant_type="nf4",
-    bnb_4bit_compute_dtype=torch.float16,
-    bnb_4bit_use_double_quant=True,
-)
-
-tokenizer = AutoTokenizer.from_pretrained(MERGED_PATH)
-model = AutoModelForCausalLM.from_pretrained(
-    MERGED_PATH,
-    quantization_config=bnb_config,
-    device_map="auto",
-)
 model.eval()
 ```
 
